@@ -171,9 +171,8 @@
 
       const statusEl = document.getElementById('sync-status');
       if (error) {
-        statusEl.textContent = 'Erreur de connexion Supabase';
+        statusEl.textContent = 'Erreur : ' + (error.message || JSON.stringify(error));
         statusEl.className = 'text-xs text-red-600';
-        console.error(error);
         return;
       }
       statusEl.textContent = 'Synchronisé en temps réel';
