@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#D97757" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Claude Tracker" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/12222/12222588.png" />
+  <title>Claude Account Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-[#FAF9F5] text-[#141413] min-h-screen pb-16">
+
+  <!-- En-tête -->
+  <header class="sticky top-0 z-20 bg-[#FAF9F5]/95 backdrop-blur border-b border-[#E5E2D9]">
+    <div class="max-w-4xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-[#D97757] text-white flex items-center justify-center font-bold text-lg shadow-sm">C</div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg leading-tight">Claude Tracker</h1>
+          <p id="sync-status" class="text-xs text-[#6B6A65]">Connexion à Supabase...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="testerNotificationNtfy()" class="px-3 py-2 text-xs font-medium rounded-xl border border-[#E5E2D9] bg-white hover:bg-[#F3F1EA] active:scale-95 transition">
+          Tester notif mobile
+        </button>
+        <button onclick="ouvrirModale()" class="px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-[#D97757] text-white hover:bg-[#C46647] active:scale-95 transition shadow-sm">
+          + Compte
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 pt-5 space-y-5">
+    <!-- Statistiques -->
+    <div class="grid grid-cols-3 gap-2.5 sm:gap-4">
+      <div class="bg-white border border-[#E5E2D9] rounded-2xl p-3.5">
+        <div class="text-xs text-[#6B6A65]">Total</div>
+        <div id="stat-total" class="text-xl sm:text-2xl font-bold mt-0.5 tabular-nums">0</div>
+      </div>
+      <div class="bg-white border border-[#E5E2D9] rounded-2xl p-3.5">
+        <div class="text-xs text-[#6B6A65]">Disponibles</div>
+        <div id="stat-dispo" class="text-xl sm:text-2xl font-bold text-[#2D7A53] mt-0.5 tabular-nums">0</div>
+      </div>
+      <div class="bg-white border border-[#E5E2D9] rounded-2xl p-3.5">
+        <div class="text-xs text-[#6B6A65]">Prochain prêt</div>
+        <div id="stat-prochain" class="text-sm sm:text-lg font-bold text-[#D97757] mt-1 tabular-nums truncate">—</div>
+      </div>
+    </div>
+
+    <!-- Barre de recherche et filtres -->
+    <div class="flex flex-col sm:flex-row gap-2.5">
+      <input id="search-input" type="text" placeholder="Rechercher un email, surnom ou projet..." oninput="afficherComptes()"
+        class="flex-1 bg-white border border-[#E5E2D9] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#D97757]" />
+      <select id="filter-select" onchange="afficherComptes()"
+        class="bg-white border border-[#E5E2D9] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#D97757]">
+        <option value="all">Tous les comptes</option>
+        <option value="ready">Disponibles maintenant</option>
+        <option value="cooldown">En pause (5h)</option>
+      </select>
+    </div>
+
+    <!-- Liste des comptes -->
+    <div id="accounts-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+  </main>
+
+  <!-- Modale Ajouter / Modifier un compte -->
+  <div id="account-modal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="modal-title" class="font-bold text-lg">Ajouter un compte Claude</h2>
+        <button onclick="fermerModale()" class="text-[#6B6A65] hover:text-black text-xl px-2">&times;</button>
+      </div>
+
+      <form id="account-form" onsubmit="sauvegarderCompte(event)" class="space-y-3.5">
+        <input type="hidden" id="field-id" />
+
+        <div>
+          <label class="block text-xs font-medium text-[#6B6A65] mb-1">Adresse e-mail *</label>
+          <input id="field-email" type="email" required placeholder="exemple@gmail.com"
+            class="w-full border border-[#E5E2D9] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#D97757]" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-[#6B6A65] mb-1">Surnom (optionnel)</label>
+            <input id="field-alias" type="text" placeholder="Perso, Code, Client..."
+              class="w-full border border-[#E5E2D9] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#D97757]" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#6B6A65] mb-1">Abonnement</label>
+            <select id="field-plan" class="w-full border border-[#E5E2D9] rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-[#D97757]">
+              <option value="Free">Free</option>
+              <option value="Pro" selected>Pro</option>
+              <option value="Max 5x">Max 5x</option>
+              <option value="Max 20x">Max 20x</option>
+              <option value="Team">Team</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-[#6B6A65] mb-1">Prochaine disponibilité (optionnel)</label>
+          <input id="field-unlock" type="datetime-local"
+            class="w-full border border-[#E5E2D9] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#D97757]" />
+          <p class="text-[11px] text-[#6B6A65] mt-1">Laisse vide si le compte est déjà disponible.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-[#6B6A65] mb-1">Idées / Projets en cours</label>
+          <textarea id="field-notes" rows="3" placeholder="Ex: Refonte API, rédaction article, debug React..."
+            class="w-full border border-[#E5E2D9] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#D97757]"></textarea>
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button type="button" onclick="fermerModale()" class="flex-1 py-2.5 rounded-xl border border-[#E5E2D9] text-sm font-medium hover:bg-[#F3F1EA]">
+            Annuler
+          </button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#D97757] text-white text-sm font-semibold hover:bg-[#C46647]">
+            Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast de confirmation -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-[#141413] text-white text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-lg"></div>
+
+  <script>
+    // =========================================================
+    // CONFIGURATION À REMPLIR (3 LIGNES CI-DESSOUS)
+    // =========================================================
+    const SUPABASE_URL = 'https://kyhnbjivqqktrjgbqbjh.supabase.co/rest/v1/';
+    const SUPABASE_KEY = 'sb_publishable_eMfcajvC_lhjMk_CxfRMHg_Oux51GdX';
+    const NTFY_TOPIC   = 'claude-alertes-monpseudo-948271';
+    // =========================================================
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let comptes = [];
+    let timersNotes = {};
+
+    // Enregistrement du Service Worker pour la PWA mobile
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add('hidden'), 3000);
+    }
+
+    async function chargerComptes() {
+      const { data, error } = await db
+        .from('claude_accounts')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      const statusEl = document.getElementById('sync-status');
+      if (error) {
+        statusEl.textContent = 'Erreur de connexion Supabase';
+        statusEl.className = 'text-xs text-red-600';
+        console.error(error);
+        return;
+      }
+      statusEl.textContent = 'Synchronisé en temps réel';
+      statusEl.className = 'text-xs text-[#2D7A53]';
+      comptes = data || [];
+      afficherComptes();
+    }
+
+    function formaterDuree(ms) {
+      if (ms <= 0) return '00:00:00';
+      const totalSec = Math.floor(ms / 1000);
+      const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+      const s = String(totalSec % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    function afficherComptes() {
+      const now = Date.now();
+      const search = document.getElementById('search-input').value.toLowerCase().trim();
+      const filter = document.getElementById('filter-select').value;
+
+      let dispoCount = 0;
+      let prochainMs = Infinity;
+
+      comptes.forEach(c => {
+        const unlockMs = c.unlock_at ? new Date(c.unlock_at).getTime() : 0;
+        if (!unlockMs || unlockMs <= now) {
+          dispoCount++;
+        } else if (unlockMs - now < prochainMs) {
+          prochainMs = unlockMs - now;
+        }
+      });
+
+      document.getElementById('stat-total').textContent = comptes.length;
+      document.getElementById('stat-dispo').textContent = dispoCount;
+      document.getElementById('stat-prochain').textContent =
+        prochainMs === Infinity ? (dispoCount > 0 ? 'Maintenant' : '—') : formaterDuree(prochainMs);
+
+      const filtered = comptes.filter(c => {
+        const unlockMs = c.unlock_at ? new Date(c.unlock_at).getTime() : 0;
+        const estDispo = !unlockMs || unlockMs <= now;
+        if (filter === 'ready' && !estDispo) return false;
+        if (filter === 'cooldown' && estDispo) return false;
+
+        if (search) {
+          const texte = `${c.email} ${c.alias || ''} ${c.notes || ''} ${c.plan || ''}`.toLowerCase();
+          if (!texte.includes(search)) return false;
+        }
+        return true;
+      });
+
+      const container = document.getElementById('accounts-list');
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full text-center py-12 bg-white border border-dashed border-[#E5E2D9] rounded-2xl text-sm text-[#6B6A65]">
+            Aucun compte trouvé. Clique sur <strong>+ Compte</strong> pour commencer.
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(c => {
+        const unlockMs = c.unlock_at ? new Date(c.unlock_at).getTime() : 0;
+        const restant = unlockMs - now;
+        const estDispo = restant <= 0;
+        const heureDeblocage = unlockMs
+          ? new Date(unlockMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        const progression = estDispo ? 100 : Math.max(0, Math.min(100, 100 - (restant / (5 * 3600 * 1000)) * 100));
+
+        return `
+          <div class="bg-white border ${estDispo ? 'border-[#CFE5D8]' : 'border-[#E5E2D9]'} rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3.5">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-sm sm:text-base truncate">${c.alias || c.email}</span>
+                    <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#F3F1EA] text-[#5C5B56] shrink-0">${c.plan || 'Pro'}</span>
+                  </div>
+                  <button onclick="copierEmail('${c.email}')" class="text-xs text-[#6B6A65] hover:text-[#D97757] truncate block text-left mt-0.5" title="Cliquer pour copier">
+                    ${c.email} 📋
+                  </button>
+                </div>
+
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${
+                  estDispo ? 'bg-[#E7F5EE] text-[#2D7A53]' : 'bg-[#FDF0EC] text-[#D97757]'
+                }">
+                  ${estDispo ? 'Disponible' : 'En pause'}
+                </span>
+              </div>
+
+              <!-- Bloc Minuteur -->
+              <div class="mt-3 p-3 rounded-xl bg-[#FAF9F5] border border-[#EFECE4]">
+                ${estDispo ? `
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-[#2D7A53]">Session prête à l'emploi</span>
+                    <button onclick="lancerSession5h('${c.id}')" class="px-3 py-1.5 rounded-lg bg-[#D97757] text-white text-xs font-semibold hover:bg-[#C46647] active:scale-95 transition">
+                      Lancer limite 5h
+                    </button>
+                  </div>
+                ` : `
+                  <div class="flex items-center justify-between mb-1.5">
+                    <div>
+                      <div class="text-lg font-bold tabular-nums text-[#141413]" data-countdown="${unlockMs}">${formaterDuree(restant)}</div>
+                      <div class="text-[11px] text-[#6B6A65]">Disponible à <strong>${heureDeblocage}</strong></div>
+                    </div>
+                    <button onclick="marquerDisponible('${c.id}')" class="px-2.5 py-1.5 rounded-lg border border-[#E5E2D9] bg-white text-xs font-medium hover:bg-[#F3F1EA]">
+                      Débloquer
+                    </button>
+                  </div>
+                  <div class="w-full h-1.5 bg-[#E5E2D9] rounded-full overflow-hidden">
+                    <div class="h-full bg-[#D97757] transition-all duration-500" style="width: ${progression}%"></div>
+                  </div>
+                `}
+              </div>
+
+              <!-- Notes / Idées de projets -->
+              <div class="mt-3">
+                <label class="block text-[11px] font-medium text-[#6B6A65] mb-1">Idées & projets sur ce compte :</label>
+                <textarea rows="2" placeholder="Noter sur quoi travaille ce compte..."
+                  oninput="sauvegarderNoteAuto('${c.id}', this.value)"
+                  class="w-full text-xs sm:text-sm bg-[#FAF9F5] border border-[#EFECE4] rounded-xl p-2.5 focus:outline-none focus:border-[#D97757] focus:bg-white transition">${c.notes || ''}</textarea>
+              </div>
+            </div>
+
+            <!-- Actions bas de carte -->
+            <div class="flex items-center justify-end gap-3 pt-1 border-t border-[#F3F1EA] text-xs text-[#6B6A65]">
+              <button onclick="editerCompte('${c.id}')" class="hover:text-[#141413]">Modifier</button>
+              <button onclick="supprimerCompte('${c.id}')" class="hover:text-red-600">Supprimer</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Mise à jour fluide des secondes sans recharger toute la page
+    setInterval(() => {
+      const now = Date.now();
+      let besoinRefresh = false;
+      document.querySelectorAll('[data-countdown]').forEach(el => {
+        const target = Number(el.dataset.countdown);
+        const diff = target - now;
+        if (diff <= 0) besoinRefresh = true;
+        else el.textContent = formaterDuree(diff);
+      });
+      if (besoinRefresh) afficherComptes();
+    }, 1000);
+
+    async function lancerSession5h(id) {
+      const unlockAt = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString();
+      const { error } = await db
+        .from('claude_accounts')
+        .update({ unlock_at: unlockAt, notified: false })
+        .eq('id', id);
+
+      if (!error) {
+        showToast('Minuteur de 5h activé ! Tu recevras une notif à la fin.');
+        chargerComptes();
+      }
+    }
+
+    async function marquerDisponible(id) {
+      const { error } = await db
+        .from('claude_accounts')
+        .update({ unlock_at: null, notified: true })
+        .eq('id', id);
+
+      if (!error) {
+        showToast('Compte marqué comme disponible.');
+        chargerComptes();
+      }
+    }
+
+    function sauvegarderNoteAuto(id, texte) {
+      const compte = comptes.find(c => c.id === id);
+      if (compte) compte.notes = texte;
+
+      clearTimeout(timersNotes[id]);
+      timersNotes[id] = setTimeout(async () => {
+        await db.from('claude_accounts').update({ notes: texte }).eq('id', id);
+        showToast('Note sauvegardée');
+      }, 700);
+    }
+
+    function ouvrirModale() {
+      document.getElementById('modal-title').textContent = 'Ajouter un compte Claude';
+      document.getElementById('account-form').reset();
+      document.getElementById('field-id').value = '';
+      document.getElementById('account-modal').classList.remove('hidden');
+    }
+
+    function editerCompte(id) {
+      const c = comptes.find(item => item.id === id);
+      if (!c) return;
+      document.getElementById('modal-title').textContent = 'Modifier le compte';
+      document.getElementById('field-id').value = c.id;
+      document.getElementById('field-email').value = c.email;
+      document.getElementById('field-alias').value = c.alias || '';
+      document.getElementById('field-plan').value = c.plan || 'Pro';
+      document.getElementById('field-notes').value = c.notes || '';
+
+      if (c.unlock_at) {
+        const d = new Date(c.unlock_at);
+        d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+        document.getElementById('field-unlock').value = d.toISOString().slice(0, 16);
+      } else {
+        document.getElementById('field-unlock').value = '';
+      }
+      document.getElementById('account-modal').classList.remove('hidden');
+    }
+
+    function fermerModale() {
+      document.getElementById('account-modal').classList.add('hidden');
+    }
+
+    async function sauvegarderCompte(e) {
+      e.preventDefault();
+      const id = document.getElementById('field-id').value;
+      const unlockVal = document.getElementById('field-unlock').value;
+      const unlockIso = unlockVal ? new Date(unlockVal).toISOString() : null;
+      const estFutur = unlockIso && new Date(unlockIso).getTime() > Date.now();
+
+      const payload = {
+        email: document.getElementById('field-email').value.trim(),
+        alias: document.getElementById('field-alias').value.trim(),
+        plan: document.getElementById('field-plan').value,
+        notes: document.getElementById('field-notes').value,
+        unlock_at: unlockIso,
+        notified: !estFutur
+      };
+
+      if (id) {
+        await db.from('claude_accounts').update(payload).eq('id', id);
+        showToast('Compte mis à jour');
+      } else {
+        await db.from('claude_accounts').insert([payload]);
+        showToast('Compte ajouté');
+      }
+      fermerModale();
+      chargerComptes();
+    }
+
+    async function supprimerCompte(id) {
+      if (!confirm('Supprimer ce compte de la liste ?')) return;
+      await db.from('claude_accounts').delete().eq('id', id);
+      showToast('Compte supprimé');
+      chargerComptes();
+    }
+
+    function copierEmail(email) {
+      navigator.clipboard.writeText(email);
+      showToast(`E-mail copié : ${email}`);
+    }
+
+    async function testerNotificationNtfy() {
+      if (!NTFY_TOPIC || NTFY_TOPIC === 'TON_CANAL_NTFY') {
+        alert('Configure ton NTFY_TOPIC dans index.html !');
+        return;
+      }
+      await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+        method: 'POST',
+        headers: {
+          'Title': 'Test Claude Tracker',
+          'Priority': 'high',
+          'Tags': 'bell'
+        },
+        body: 'Si tu vois ceci sur ton smartphone, tes notifications Push sont prêtes !'
+      });
+      showToast('Notification de test envoyée vers ton téléphone !');
+    }
+
+    // Lancement initial + synchronisation temps réel entre PC et mobile
+    chargerComptes();
+    db.channel('claude-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'claude_accounts' }, () => {
+        chargerComptes();
+      })
+      .subscribe();
+  </script>
+</body>
+</html>
