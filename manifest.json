@@ -1,0 +1,17 @@
+{
+  "name": "Claude Account Tracker",
+  "short_name": "Claude Tracker",
+  "description": "Suivi des sessions de 5h et projets des comptes Claude",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAF9F5",
+  "theme_color": "#D97757",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/12222/12222588.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
