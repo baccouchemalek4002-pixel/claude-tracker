@@ -63,8 +63,8 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button onclick="testerNotificationNtfy()" class="px-3 py-2 text-xs font-medium rounded-xl border border-[#E5E2D9] bg-white hover:bg-[#F3F1EA] active:scale-95 transition">
-            Tester notif
+          <button id="push-btn" onclick="activerOuTesterPush()" class="px-3 py-2 text-xs font-medium rounded-xl border border-[#E5E2D9] bg-white hover:bg-[#F3F1EA] active:scale-95 transition">
+            Activer notifs
           </button>
           <button onclick="ouvrirModale()" class="px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-[#D97757] text-white hover:bg-[#C46647] active:scale-95 transition shadow-sm">
             + Compte
@@ -185,7 +185,7 @@
     // =========================================================
     const SUPABASE_URL = 'https://kyhnbjivqqktrjgbqbjh.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt5aG5iaml2cXFrdHJqZ2JxYmpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MzIyMDEsImV4cCI6MjExMjUwODIwMX0.IzpvVdmOe4IRGbo2TLUpVltNwxnEauOm_iwVj1HZawM';
-    const NTFY_TOPIC   = 'claude-alertes-monpseudo-948271';
+    const VAPID_PUBLIC_KEY = 'BP-jf0ApuhUjekiVCL_jLHEPSrrGRsC_L9ul0mZaSYU0lPDJRUt1mHd1I7Si4mwob1hi8mBtiYV8LqIojUS5hdM';
     // =========================================================
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -571,17 +571,58 @@
       showToast(`E-mail copié : ${email}`);
     }
 
-    async function testerNotificationNtfy() {
-      await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = atob(base64);
+      return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+    }
+
+    async function activerOuTesterPush() {
+      if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY === 'COLLE_TA_CLE_PUBLIQUE_VAPID_ICI') {
+        return alert('Remplace COLLE_TA_CLE_PUBLIQUE_VAPID_ICI par ta clé publique VAPID dans index.html !');
+      }
+
+      if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+        return alert('Les notifications Push ne sont pas supportées sur ce navigateur. Sur iPhone, ajoute d’abord l’appli à l’écran d’accueil.');
+      }
+
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        return showToast('Permission refusée par le navigateur.');
+      }
+
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+      }
+
+      const json = sub.toJSON();
+      const { data: { user } } = await db.auth.getUser();
+
+      const { error } = await db.from('push_subscriptions').upsert({
+        user_id: user.id,
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth
+      }, { onConflict: 'endpoint' });
+
+      if (error) {
+        return showToast('Erreur abonnement : ' + error.message);
+      }
+
+      document.getElementById('push-btn').textContent = 'Tester notif';
+
+      await fetch(`${SUPABASE_URL}/functions/v1/rapid-task`, {
         method: 'POST',
-        headers: {
-          'Title': 'Test Claude Tracker',
-          'Priority': 'high',
-          'Tags': 'bell'
-        },
-        body: 'Si tu vois ceci sur ton smartphone, tes notifications Push sont prêtes !'
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ test: true })
       });
-      showToast('Notification de test envoyée !');
+      showToast('Appareil abonné et notification de test envoyée !');
     }
 
     // Démarrage
