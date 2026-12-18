@@ -590,52 +590,20 @@
     }
 
     async function activerOuTesterPush() {
-      if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY === 'COLLE_TA_CLE_PUBLIQUE_VAPID_ICI') {
-        return alert('Remplace COLLE_TA_CLE_PUBLIQUE_VAPID_ICI par ta clé publique VAPID dans index.html !');
-      }
+      try {
+        alert('Étape 1 : clic détecté ! Appel de rapid-task...');
 
-      if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-        return alert('Les notifications Push ne sont pas supportées sur ce navigateur. Sur iPhone, ajoute d’abord l’appli à l’écran d’accueil.');
-      }
-
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') {
-        return showToast('Permission refusée par le navigateur.');
-      }
-
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/rapid-task`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ test: true })
         });
+
+        const texte = await res.text();
+        alert(`Étape 2 : Réponse (${res.status}) : ${texte}`);
+      } catch (err) {
+        alert('ERREUR : ' + err.message);
       }
-
-      const json = sub.toJSON();
-      const { data: { user } } = await db.auth.getUser();
-
-      const { error } = await db.from('push_subscriptions').upsert({
-        user_id: user.id,
-        endpoint: json.endpoint,
-        p256dh: json.keys.p256dh,
-        auth: json.keys.auth
-      }, { onConflict: 'endpoint' });
-
-      if (error) {
-        return showToast('Erreur abonnement : ' + error.message);
-      }
-
-      document.getElementById('push-btn').textContent = 'Tester notif';
-
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/rapid-task`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ test: true })
-      });
-
-      const texte = await res.text();
-      alert(`Réponse (${res.status}) : ${texte}`);
     }
 
     // Démarrage
