@@ -222,6 +222,16 @@
       basculerEcran(session);
     }
 
+    async function verifierEtatBoutonPush() {
+      if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
+      if (Notification.permission !== 'granted') return;
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        document.getElementById('push-btn').textContent = 'Tester notif';
+      }
+    }
+
     function basculerEcran(session) {
       const loginEl = document.getElementById('login-screen');
       const appEl = document.getElementById('app-screen');
@@ -229,6 +239,7 @@
         loginEl.classList.add('hidden');
         appEl.classList.remove('hidden');
         chargerComptes();
+        verifierEtatBoutonPush();
         if (!realtimeSub) {
           realtimeSub = db.channel('claude-sync')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'claude_accounts' }, () => chargerComptes())
@@ -617,12 +628,19 @@
 
       document.getElementById('push-btn').textContent = 'Tester notif';
 
-      await fetch(`${SUPABASE_URL}/functions/v1/rapid-task`, {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/rapid-task`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ test: true })
       });
-      showToast('Appareil abonné et notification de test envoyée !');
+
+      if (!res.ok) {
+        const errText = await res.text();
+        alert(`Erreur rapid-task (${res.status}) : ${errText}`);
+        return;
+      }
+
+      showToast('Notification de test envoyée avec succès !');
     }
 
     // Démarrage
