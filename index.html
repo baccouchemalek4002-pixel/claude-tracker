@@ -634,13 +634,8 @@
         body: JSON.stringify({ test: true })
       });
 
-      if (!res.ok) {
-        const errText = await res.text();
-        alert(`Erreur rapid-task (${res.status}) : ${errText}`);
-        return;
-      }
-
-      showToast('Notification de test envoyée avec succès !');
+      const texte = await res.text();
+      alert(`Réponse (${res.status}) : ${texte}`);
     }
 
     // Démarrage
